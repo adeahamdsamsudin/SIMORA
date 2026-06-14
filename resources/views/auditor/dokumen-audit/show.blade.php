@@ -7,7 +7,7 @@
 <div class="bg-white rounded-xl shadow-md p-4 mb-6">
     <!-- Tombol Kembali -->
     <div class="flex justify-between items-center mb-4">
-        <a href="{{ route('auditor.dokumen-audit') }}" class="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 text-[11px] font-medium transition">
+        <a href="{{ url()->previous() }}" class="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 text-[11px] font-medium transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
             </svg>
@@ -15,7 +15,7 @@
         </a>
 
         <!-- Tombol Temuan di kanan -->
-        <a href="#"
+        <a href="{{ route('auditor.temuan.form', $dokumen->id) }}"
             class="inline-flex items-center gap-0.5 bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 rounded-md text-[9px] font-medium transition shadow-sm">
             <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
@@ -214,4 +214,56 @@
     </div>
 </div>
 @endif
+
+<!-- Timeline Riwayat Aktivitas -->
+<div class="bg-white rounded-xl shadow-md p-6 mt-6">
+    <h3 class="text-xs font-semibold text-gray-700 uppercase tracking-wider mb-4 flex items-center gap-2">
+        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        Riwayat Aktivitas & Log Dokumen
+    </h3>
+
+    <div class="flow-root">
+        <ul role="list" class="-mb-8">
+            @forelse($dokumen->riwayat->sortByDesc('created_at') as $index => $riwayat)
+            <li>
+                <div class="relative pb-8">
+                    @if($index < $dokumen->riwayat->count() - 1)
+                    <span class="absolute top-4 left-4 -ml-px h-full w-0.5 bg-gray-200" aria-hidden="true"></span>
+                    @endif
+                    <div class="relative flex space-x-3">
+                        <div>
+                            <span class="h-8 w-8 rounded-full flex items-center justify-center ring-8 ring-white
+                            @if($riwayat->aksi == 'buat') bg-blue-100 text-blue-600
+                            @elseif($riwayat->aksi == 'edit') bg-amber-100 text-amber-600
+                            @elseif($riwayat->aksi == 'pengajuan') bg-purple-100 text-purple-600
+                            @elseif($riwayat->aksi == 'temuan') bg-red-100 text-red-600
+                            @elseif($riwayat->aksi == 'perbaikan_temuan') bg-emerald-100 text-emerald-600
+                            @elseif($riwayat->aksi == 'closed') bg-slate-100 text-slate-600
+                            @else bg-gray-100 text-gray-600
+                            @endif">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"></path>
+                                </svg>
+                            </span>
+                        </div>
+                        <div class="flex-1 min-w-0 pt-1.5 flex justify-between space-x-4">
+                            <div>
+                                <p class="text-xs text-gray-800 font-medium">{{ $riwayat->keterangan }}</p>
+                                <p class="text-[10px] text-gray-400 mt-0.5">Oleh: <span class="font-semibold text-gray-600">{{ $riwayat->user->name ?? 'System' }}</span> ({{ ucfirst($riwayat->user->role ?? '') }})</p>
+                            </div>
+                            <div class="text-right text-[10px] whitespace-nowrap text-gray-400 pt-0.5">
+                                <time datetime="{{ $riwayat->created_at }}">{{ $riwayat->created_at->format('d M Y H:i') }}</time>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </li>
+            @empty
+            <li class="text-xs text-gray-500 py-2">Belum ada riwayat aktivitas untuk dokumen ini.</li>
+            @endforelse
+        </ul>
+    </div>
+</div>
 @endsection

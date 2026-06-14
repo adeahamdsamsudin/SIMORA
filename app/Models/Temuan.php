@@ -19,6 +19,14 @@ class Temuan extends Model
         'catatan_temuan',
         'foto_temuan',
         'status',
+        'status_perbaikan',
+        'keterangan_perbaikan',
+        'foto_perbaikan_sekretariat',
+        'diperbaiki_at',
+    ];
+
+    protected $casts = [
+        'diperbaiki_at' => 'datetime',
     ];
 
     // Relasi ke dokumen
@@ -27,7 +35,7 @@ class Temuan extends Model
         return $this->belongsTo(Dokumen::class);
     }
 
-    // Relasi ke sekretariat
+    // Relasi ke sekretariat (PIC dokumen)
     public function sekretariat()
     {
         return $this->belongsTo(User::class, 'sekretariat_id');

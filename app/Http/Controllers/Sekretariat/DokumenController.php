@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Dokumen;
 use App\Models\Pengajuan;
 use App\Models\Riwayat;
+use App\Models\Temuan;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -84,7 +85,7 @@ class DokumenController extends Controller
     // Lihat detail dokumen
     public function show(int $id)
     {
-        $dokumen = Dokumen::with(['petugas', 'pic', 'temuan'])->findOrFail($id);
+        $dokumen = Dokumen::with(['petugas', 'pic', 'temuan', 'riwayat.user'])->findOrFail($id);
         return view('sekretariat.data-internal.show', compact('dokumen'));
     }
 
@@ -206,6 +207,44 @@ class DokumenController extends Controller
         return view('sekretariat.pengajuan.index', compact('dokumen'));
     }
 
+    // Daftar temuan (index)
+    public function temuanIndex()
+    {
+        $dokumen = Dokumen::where('pic_id', Auth::id())
+            ->where('status', 'temuan')
+            ->with(['petugas', 'pic', 'pengajuan', 'temuan.auditor'])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('sekretariat.temuan.index', compact('dokumen'));
+    }
+
+    // Halaman Riwayat Dokumen untuk Sekretariat
+    public function riwayatIndex(Request $request)
+    {
+        $search = $request->input('search');
+        $status = $request->input('status');
+
+        $query = Dokumen::where('pic_id', Auth::id())
+            ->with(['petugas', 'pic', 'pengajuan', 'riwayat.user']);
+
+        if ($search) {
+            $query->where(function($q) use ($search) {
+                $q->where('no_rekaman', 'like', "%{$search}%")
+                  ->orWhere('nama_rekaman', 'like', "%{$search}%")
+                  ->orWhere('lokasi_gedung', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $dokumen = $query->orderBy('updated_at', 'desc')->get();
+
+        return view('sekretariat.riwayat.index', compact('dokumen', 'search', 'status'));
+    }
+
     // Form pengajuan
     public function formPengajuan(int $id)
     {
@@ -235,8 +274,11 @@ class DokumenController extends Controller
             'status' => 'pending',
         ]);
 
-        // Update status dokumen
+        // Update status dokumen dan file_dokumen
         $dokumen->status = 'diajukan';
+        if (!$dokumen->file_dokumen) {
+            $dokumen->file_dokumen = $filePath;
+        }
         $dokumen->save();
 
         // Simpan riwayat
@@ -251,12 +293,7 @@ class DokumenController extends Controller
             ->with('success', 'Pengajuan berhasil dikirim ke auditor');
     }
 
-    // Detail pengajuan
-    public function showPengajuan(int $id)
-    {
-        $dokumen = Dokumen::with(['petugas', 'pic', 'pengajuan'])->findOrFail($id);
-        return view('sekretariat.pengajuan.show', compact('dokumen'));
-    }
+
 
     // Form edit pengajuan (upload ulang)
     public function editPengajuan(int $id)
@@ -291,6 +328,8 @@ class DokumenController extends Controller
             }
             $filePath = $request->file('file_pengajuan')->store('pengajuan', 'public');
             $pengajuan->file_pengajuan = $filePath;
+            // Sinkronkan ke file_dokumen agar tidak kosong di Data Internal
+            $dokumen->file_dokumen = $filePath;
         }
 
         // Update keterangan
@@ -299,6 +338,14 @@ class DokumenController extends Controller
         }
 
         $pengajuan->save();
+
+        // Ubah status dokumen menjadi uploaded
+        $dokumen->status = 'uploaded';
+        // Sinkronkan file jika belum terisi
+        if (!$dokumen->file_dokumen && $pengajuan->file_pengajuan) {
+            $dokumen->file_dokumen = $pengajuan->file_pengajuan;
+        }
+        $dokumen->save();
 
         // Simpan riwayat
         Riwayat::create([
@@ -346,5 +393,67 @@ class DokumenController extends Controller
 
         return redirect()->route('sekretariat.data-internal')
             ->with('success', 'Dokumen berhasil dihapus');
+    }
+
+    // Detail pengajuan dengan temuan
+    public function showPengajuan(int $id)
+    {
+        $dokumen = Dokumen::with(['petugas', 'pic', 'pengajuan', 'temuan.auditor'])->findOrFail($id);
+        return view('sekretariat.pengajuan.show', compact('dokumen'));
+    }
+
+    // Form perbaikan temuan
+    public function formPerbaikanTemuan(int $temuanId)
+    {
+        $temuan = Temuan::with(['dokumen.pic', 'auditor'])->findOrFail($temuanId);
+        return view('sekretariat.temuan.perbaikan', compact('temuan'));
+    }
+
+    // Simpan perbaikan temuan
+    public function perbaikiTemuan(Request $request, int $temuanId)
+    {
+        $temuan = Temuan::with('dokumen')->findOrFail($temuanId);
+
+        $request->validate([
+            'keterangan_perbaikan'      => 'required|string',
+            'foto_perbaikan_sekretariat' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'file_perbaikan'            => 'nullable|mimes:pdf|max:5120',
+        ]);
+
+        $dokumen = $temuan->dokumen;
+
+        // Upload berkas perbaikan PDF jika ada
+        if ($request->hasFile('file_perbaikan')) {
+            $filePath = $request->file('file_perbaikan')->store('perbaikan', 'public');
+            $dokumen->file_perbaikan = $filePath;
+            $dokumen->file_dokumen = $filePath;
+        }
+
+        // Upload foto perbaikan jika ada
+        $fotoPath = null;
+        if ($request->hasFile('foto_perbaikan_sekretariat')) {
+            $fotoPath = $request->file('foto_perbaikan_sekretariat')->store('perbaikan', 'public');
+        }
+
+        // Update temuan
+        $temuan->status_perbaikan          = 'sudah';
+        $temuan->keterangan_perbaikan      = $request->keterangan_perbaikan;
+        $temuan->foto_perbaikan_sekretariat = $fotoPath;
+        $temuan->diperbaiki_at             = now();
+        $temuan->status                    = 'open'; // Keep 'open' so auditor can verify
+        $temuan->save();
+
+        $dokumen->save();
+
+        // Simpan riwayat
+        Riwayat::create([
+            'dokumen_id' => $dokumen->id,
+            'user_id'    => Auth::id(),
+            'aksi'       => 'perbaikan_temuan',
+            'keterangan' => 'Sekretariat memperbaiki temuan #' . $temuan->id,
+        ]);
+
+        return redirect()->route('sekretariat.temuan')
+            ->with('success', 'Perbaikan temuan berhasil dikirim ke auditor.');
     }
 }
